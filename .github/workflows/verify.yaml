@@ -1,0 +1,18 @@
+name: verify
+on:
+  push:
+    branches: [dev, main]
+jobs:
+  verify:
+    runs-on: ["self-hosted", "platform-orchestrator"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trigger platform verify
+        run: |
+          gh workflow run verify.yaml \
+            -R pr3s3nt/idp-platform \
+            -f app="${{ github.event.repository.name }}" \
+            -f env="${{ github.ref_name == 'main' && 'prod' || 'staging' }}" \
+            -f sha="${{ github.sha }}"
+        env:
+          GH_TOKEN: ${{ secrets.PLATFORM_DISPATCH_TOKEN || secrets.GITHUB_TOKEN }}
