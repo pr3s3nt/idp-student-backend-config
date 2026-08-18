@@ -1,0 +1,3 @@
+# Sinh tự động bởi idpctl. Sửa tay được — lần render sau sẽ không ghi đè.
+namespace: student-backend-staging
+defaultNamespace: student-backend-staging

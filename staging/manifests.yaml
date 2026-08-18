@@ -1,0 +1,150 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  annotations:
+    k8s.score.dev/resource-guid: 05b2b90b-dd11-4741-1400-226315b95d2e
+    k8s.score.dev/resource-uid: postgres.application#backend.db
+    k8s.score.dev/source-workload: backend
+  labels:
+    app.kubernetes.io/name: pg-backend-05b2b90b
+    app.kubernetes.io/part-of: idp-platform
+  name: pg-backend-05b2b90b
+spec:
+  bootstrap:
+    initdb:
+      database: app_backend
+      owner: app_backend
+      secret:
+        name: pg-backend-05b2b90b-cred
+  enableSuperuserAccess: false
+  imageName: ghcr.io/cloudnative-pg/postgresql:17
+  instances: 1
+  managed:
+    roles:
+    - ensure: present
+      login: true
+      name: app_backend
+      passwordSecret:
+        name: pg-backend-05b2b90b-cred
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+  storage:
+    size: 10Gi
+    storageClass: storage-class
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    k8s.score.dev/workload-name: backend
+  labels:
+    app.kubernetes.io/instance: backend-229074bb45
+    app.kubernetes.io/name: backend
+    env: staging
+  name: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: backend-229074bb45
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        k8s.score.dev/workload-name: backend
+        tags: python,fastapi,api
+      labels:
+        app.kubernetes.io/instance: backend-229074bb45
+        app.kubernetes.io/managed-by: score-k8s
+        app.kubernetes.io/name: backend
+    spec:
+      containers:
+      - env:
+        - name: DB_HOST
+          value: pg-backend-05b2b90b-rw
+        - name: DB_NAME
+          value: app_backend
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: pg-backend-05b2b90b-cred
+        - name: DB_PORT
+          value: '5432'
+        - name: DB_USER
+          value: app_backend
+        image: ghcr.io/pr3s3nt/student-backend:d7a632d7f706e6ffec06127064995aae4c0dc2ec
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+        name: backend
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+        resources:
+          limits:
+            cpu: 200m
+            memory: 256Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+      imagePullSecrets:
+      - name: registry-pull
+status: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    k8s.score.dev/workload-name: backend
+  labels:
+    app.kubernetes.io/instance: backend-229074bb45
+    app.kubernetes.io/name: backend
+  name: backend
+spec:
+  ports:
+  - name: http
+    port: 8000
+    protocol: TCP
+    targetPort: 8000
+  selector:
+    app.kubernetes.io/instance: backend-229074bb45
+status:
+  loadBalancer: {}
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  annotations:
+    idp.platform/logical-secret: database
+    k8s.score.dev/resource-guid: 05b2b90b-dd11-4741-1400-226315b95d2e
+    k8s.score.dev/resource-uid: postgres.application#backend.db
+    k8s.score.dev/source-workload: backend
+  labels:
+    app.kubernetes.io/name: pg-backend-05b2b90b
+    app.kubernetes.io/part-of: idp-platform
+  name: pg-backend-05b2b90b-cred
+spec:
+  destination:
+    create: true
+    name: pg-backend-05b2b90b-cred
+    transformation:
+      excludeRaw: true
+      includes:
+      - ^username$
+      - ^password$
+    type: kubernetes.io/basic-auth
+  hmacSecretData: true
+  mount: kv
+  path: apps/student-backend/staging/database
+  refreshAfter: 5m
+  type: kv-v2
+  vaultAuthRef: app-vault
